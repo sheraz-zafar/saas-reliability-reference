@@ -1,0 +1,54 @@
+name: Validate reference
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: testadmin
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: saas_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U testadmin -d saas_test"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 15
+    env:
+      TEST_ADMIN_DATABASE_URL: postgresql://testadmin:test-only@127.0.0.1:5432/saas_test
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Smoke test production HTTP entry points
+        env:
+          ADMIN_DATABASE_URL: postgresql://testadmin:test-only@127.0.0.1:5432/saas_test
+          DATABASE_URL: postgresql://saas_app:local-app-only@127.0.0.1:5432/saas_test
+          APP_ORIGIN: http://127.0.0.1:3099
+          DEMO_PASSWORD: throwaway-ci-credentials
+          STRIPE_WEBHOOK_SECRET: whsec_fixture_ci
+          STRIPE_ALPHA_CUSTOMER_ID: cus_alpha
+        run: |
+          npm run db:seed
+          npm start -- --port 3099 --hostname 127.0.0.1 > /tmp/saas-web.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; cat /tmp/saas-web.log' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3099/api/health; then break; fi
+            sleep 1
+          done
+          node scripts/http-smoke.mjs
+      - run: docker build -t saas-reliability-reference:ci .
