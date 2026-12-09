@@ -14,6 +14,8 @@ docker compose up -d --build db web worker
 docker compose run --rm seed
 ```
 
+**Project evidence:** [See Sheraz’s portfolio case studies](https://www.sherazdevsolutions.com/#case-studies) · [Read the separate production POS reporting case](https://www.sherazdevsolutions.com/case-studies/pos-saas-reporting/). The POS case documents frontend delivery; this repository is a synthetic reference, not the software deployed for that client.
+
 Open [localhost:3000](http://localhost:3000). Sign in with `owner@alpha.example`, `viewer@alpha.example`, or `owner@beta.example` and your demo password. As Alpha owner, create a project, then try loading Beta (not found). Sign in as Beta owner and see an empty workspace. Alpha viewer can read the Alpha project but cannot create one. No Stripe credentials are needed for isolation or project writes.
 
 Health: `curl -fsS http://localhost:3000/api/health`. Compose binds its web port only to loopback; PostgreSQL is not published. To keep demo data, stop with `docker compose down`. Deleting the local database volume is a separate destructive action (`docker compose down -v`), not required for ordinary use.
