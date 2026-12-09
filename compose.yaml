@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: localadmin
+      POSTGRES_PASSWORD: local-admin-only
+      POSTGRES_DB: saas
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U localadmin -d saas"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./db/001-init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://saas_app:local-app-only@db:5432/saas
+      APP_ORIGIN: http://localhost:3000
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PRICE_ID: ${STRIPE_PRICE_ID:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      db: {condition: service_healthy}
+  worker:
+    build: .
+    command: ["npm", "run", "worker"]
+    environment:
+      DATABASE_URL: postgresql://saas_app:local-app-only@db:5432/saas
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PRICE_ID: ${STRIPE_PRICE_ID:-}
+    depends_on:
+      db: {condition: service_healthy}
+  seed:
+    profiles: ["setup"]
+    build: .
+    command: ["npm", "run", "db:seed"]
+    environment:
+      ADMIN_DATABASE_URL: postgresql://localadmin:local-admin-only@db:5432/saas
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      STRIPE_ALPHA_CUSTOMER_ID: ${STRIPE_ALPHA_CUSTOMER_ID:-}
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  data:
